@@ -94,6 +94,36 @@ class TimeseriesOperationTests:
         vals = [2, 5.5]
         assert_element_equal(resampled, hv.Curve((dates, vals)))
 
+    def test_roll_with_extra_object_column(self):
+        # https://github.com/holoviz/holoviews/issues/6329
+        df = pd.DataFrame(
+            {
+                "time": self.dates,
+                "value": self.values,
+                "label": ["a"] * len(self.dates),
+            }
+        )
+        curve = hv.Curve(df, "time", "value")
+        rolled = rolling(curve, rolling_window=2)
+        rolled_vals = [np.nan, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5]
+        expected = hv.Curve(
+            pd.DataFrame({"time": self.dates, "value": rolled_vals}), "time", "value"
+        )
+        assert_element_equal(rolled, expected)
+
+    def test_resample_with_extra_object_column(self):
+        df = pd.DataFrame(
+            {
+                "time": self.dates,
+                "value": self.values,
+                "label": ["a"] * len(self.dates),
+            }
+        )
+        curve = hv.Curve(df, "time", "value")
+        resampled = resample(curve, rule="2D")
+        expected = resample(hv.Curve(df[["time", "value"]], "time", "value"), rule="2D")
+        assert_element_equal(resampled, expected)
+
     def test_rolling_outliers_std_ints(self):
         outliers = rolling_outlier_std(self.int_outliers, rolling_window=2, sigma=1)
         assert_element_equal(outliers, hv.Scatter([(4, 10)]))
