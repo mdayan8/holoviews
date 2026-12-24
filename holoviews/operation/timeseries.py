@@ -9,6 +9,23 @@ from ..core.util import _PANDAS_FUNC_LOOKUP
 from ..element import Scatter
 
 
+def _value_dframe(element):
+    """Return the element's data as a dataframe indexed by its first key
+    dimension, restricted to its value dimensions.
+
+    Operations like `rolling` and `resample` only make sense on the value
+    dimensions; any other columns the element happens to carry (for
+    instance a grouping column left behind by `hvplot`) must not be
+    included, since pandas cannot aggregate non-numeric data.
+    """
+    xdim = element.kdims[0].name
+    df = PandasInterface.as_dframe(element).set_index(xdim)
+    vdims = [vd.name for vd in element.vdims if vd.name in df.columns]
+    if vdims:
+        df = df[vdims]
+    return df
+
+
 class RollingBase(param.Parameterized):
     """Parameters shared between `rolling` and `rolling_outlier_std`."""
 
@@ -71,9 +88,8 @@ class rolling(Operation, RollingBase):
     )
 
     def _process_layer(self, element, key=None):
-        xdim = element.kdims[0].name
-        df = PandasInterface.as_dframe(element)
-        df = df.set_index(xdim).rolling(win_type=self.p.window_type, **self._roll_kwargs())
+        df = _value_dframe(element)
+        df = df.rolling(win_type=self.p.window_type, **self._roll_kwargs())
         method = _PANDAS_FUNC_LOOKUP.get(self.p.function)
         if self.p.window_type is not None:
             if self.p.function not in (np.mean, np.sum):
@@ -127,10 +143,8 @@ class resample(Operation):
     )
 
     def _process_layer(self, element, key=None):
-        df = PandasInterface.as_dframe(element)
-        xdim = element.kdims[0].name
         resample_kwargs = {"rule": self.p.rule, "label": self.p.label, "closed": self.p.closed}
-        df = df.set_index(xdim).resample(**resample_kwargs)
+        df = _value_dframe(element).resample(**resample_kwargs)
         fn = _PANDAS_FUNC_LOOKUP.get(self.p.function, self.p.function)
         return element.clone(df.apply(fn).reset_index())
 
